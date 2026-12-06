@@ -65,14 +65,46 @@ Analiza w narzędziu \code{peframe} (rysunek~\ref{fig:cs1_peframe}) ujawniła, �
     \caption{Wynik analizy statycznej próbki w narzędziu \code{peframe}}\label{fig:cs1_peframe}
 \end{figure}
 
-Narzędzie \code{FLOSS} zgłosiło brak wsparcia dla deobfuskacji kodu pośredniego MSIL w plikach \code{.NET}, dlatego analizę ciągów znaków uzupełniono poleceniem \code{strings -n 6}. Ujawniło ono mechanizm działania pierwszego etapu infekcji (\textit{steganograficzny loader}):
+Narzędzie \code{FLOSS} zgłosiło brak wsparcia dla deobfuskacji kodu pośredniego MSIL w plikach \code{.NET} (rysunek~\ref{fig:cs1_file_floss}), dlatego analizę ciągów znaków uzupełniono poleceniem \code{strings -n 6}. Ujawniło ono mechanizm działania pierwszego etapu infekcji (\textit{steganograficzny loader}):
 \begin{itemize}
     \item plik podszywa się pod aplikację okienkową \code{FogCatcher} (\code{rLoo.exe}) z wbudowanym zasobem \code{FogCatcher.Properties.Resources.resources},
     \item obecność klas i metod \code{System.Drawing.Bitmap}, \code{GetPixel} oraz \code{PixelByteSource} wskazuje na przechowywanie zaszyfrowanego ładunku w pikselach osadzonego obrazu BMP,
     \item wywołania refleksji \code{.NET} (\code{AppDomain.GetCurrentDomain}, \code{GetExportedTypes}, \code{Activator}, \code{InvokeMember} w klasie \code{Kv3Runner}) odpowiadają za dynamiczne załadowanie i uruchomienie właściwego modułu Agent Tesla bezpośrednio w pamięci operacyjnej.
 \end{itemize}
 
-Po zakończeniu analizy statycznej przywrócono bazowe migawki obu maszyn wirtualnych (\code{Clean_Gateway} oraz \code{Clean_Baseline_Preinfection}). Na węźle \code{REMnux} uruchomiono emulator \code{INetSim} oraz rejestrację ruchu sieciowego w \code{tshark} (od \code{12:33:54 UTC}). Próbkę \code{sample.exe} przeniesiono na stację \code{Windows 10} i uruchomiono -- zgodnie z charakterystyką trojana typu infostealer program wykonał się w tle bez wyświetlania okna interfejsu użytkownika. Po upływie około 3 minut wykonano migawkę stanu maszyny wirtualnej w celu bezagentowego zabezpieczenia pamięci RAM (\code{.vmem}), a następnie zatrzymano przechwyt ruchu (\code{agenttesla_traffic.pcap}, 172~KiB), zabezpieczono dziennik \code{INetSim} (9,3~MiB) oraz wyeksportowano dzienniki zdarzeń \code{Sysmon.evtx} (3140~KB) i \code{PowerShell.evtx} (68~KB) poleceniem \code{wevtutil epl}.
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[b]{0.49\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{images/cs1_file_size.png}
+        \caption{Rozpoznanie formatu i rozmiaru (\code{file}, \code{stat})}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.49\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{images/cs1_floss_warn.png}
+        \caption{Komunikat narzędzia \code{FLOSS} dla plików .NET}
+    \end{subfigure}
+    \caption{Identyfikacja typu pliku oraz ograniczenia narzędzia \code{FLOSS} wobec kodu MSIL}\label{fig:cs1_file_floss}
+\end{figure}
+
+Po zakończeniu analizy statycznej przywrócono bazowe migawki obu maszyn wirtualnych (\code{Clean_Gateway} oraz \code{Clean_Baseline_Preinfection}). Na węźle \code{REMnux} uruchomiono emulator \code{INetSim} oraz rejestrację ruchu sieciowego w \code{tshark} (od \code{12:33:54 UTC}). Próbkę \code{sample.exe} przeniesiono na stację \code{Windows 10} i uruchomiono -- zgodnie z charakterystyką trojana typu infostealer program wykonał się w tle bez wyświetlania okna interfejsu użytkownika. Po upływie około 3 minut wykonano migawkę stanu maszyny wirtualnej w celu bezagentowego zabezpieczenia pamięci RAM (\code{.vmem}), a następnie zatrzymano przechwyt ruchu (\code{agenttesla_traffic.pcap}, 172~KiB), zabezpieczono dziennik \code{INetSim} (9,3~MiB) oraz wyeksportowano dzienniki zdarzeń \code{Sysmon.evtx} (3140~KB) i \code{PowerShell.evtx} (68~KB) poleceniem \code{wevtutil epl} (rysunek~\ref{fig:cs1_evtx_export}).
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[b]{0.49\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{images/cs1_wevtutil.png}
+        \caption{Eksport dzienników poleceniem \code{wevtutil epl}}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.49\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{images/cs1_logs_folder.png}
+        \caption{Wyeksportowane pliki \code{Sysmon.evtx} i \code{PowerShell.evtx}}
+    \end{subfigure}
+    \caption{Zabezpieczenie dzienników zdarzeń ze stacji ofiary po wykonaniu migawki RAM}\label{fig:cs1_evtx_export}
+\end{figure}
 
 \section{Analiza pamięci RAM}\label{sec:cs1_analiza_ram}
 
@@ -105,11 +137,29 @@ Wyeksportowany ze stacji ofiary dziennik \code{Sysmon.evtx} (2\,784 zdarzenia) p
 Szczegółowa inspekcja wygenerowanej osi czasu (tabela~\ref{tab:cs1_sysmon_events}) ujawniła precyzyjny mechanizm wykonania ładunku w pamięci operacyjnej:
 \begin{enumerate}
     \item \textbf{Uruchomienie pierwotne (Event ID 1):} o godzinie \code{12:34:02.742 UTC} proces \code{explorer.exe} (\code{PID 3700}) uruchomił binarium \code{sample.exe} (oryginalna nazwa \code{rLoo.exe}, \code{FogCatcher}) jako \code{PID 8932}.
-    \item \textbf{Samopowielenie i wstrzyknięcie kodu (Event ID 1 oraz Event ID 10):} o godzinie \code{12:34:42.798 UTC} proces \code{PID 8932} utworzył własny proces potomny o tej samej ścieżce binarnej (\code{PID 1084}), a milisekundę później (\code{12:34:42.799 UTC}, rysunek~\ref{fig:cs1_eid10}) otworzył jego pamięć z pełnymi uprawnieniami \code{0x1fffff} (\code{PROCESS_ALL_ACCESS}). Zarejestrowany stos wywołań (\textit{CallTrace}) zawierał odwołania do nieprzypisanych do żadnego pliku na dysku obszarów pamięci \code{UNKNOWN(000000000747FE60)} powiązanych z biblioteką \code{clr.dll} środowiska .NET (\textit{Self-Process Hollowing} / technika MITRE \code{T1055.001}).
-    \item \textbf{Rozwiązywanie nazw domenowych i połączenia sieciowe (Event ID 22 oraz Event ID 3):} wyłącznie wstrzyknięty proces potomny \code{PID 1084} (a przy kolejnym wywołaniu również analogicznie zainfekowany \code{PID 624}) wykonał zapytania DNS o \code{ip-api.com} oraz \code{mail.trimnt.com}, uzyskując odpowiedź \code{::ffff:192.168.100.1} z lokalnego emulatora \code{INetSim}. Bezpośrednio po zapytaniu DNS odnotowano zdarzenia \code{Event ID 3} (\textit{NetworkConnect}) nawiązujące połączenie TCP na port \code{80} pod adresem \code{192.168.100.1}. Próby połączeń na port \code{587/TCP} były natychmiast odrzucane przez \code{INetSim} pakietem \code{[RST, ACK]} przed ukończeniem uzgadniania TCP, stąd uwidoczniły się w pliku \code{.pcap}, lecz nie w zdarzeniach \code{Event ID 3}. W badanym wariancie nie zaobserwowano również modyfikacji kluczy rejestru autostartu (\code{Event ID 12/13}), co wskazuje na konfigurację pozbawioną modułu trwałego utrwalania (\textit{in-memory only}).
+    \item \textbf{Samopowielenie, wstrzyknięcie kodu oraz kontrola duplikatów (Event ID 1 oraz Event ID 10):} o godzinie \code{12:34:42.798 UTC} proces \code{PID 8932} utworzył własny proces potomny o tej samej ścieżce binarnej (\code{PID 1084}), a milisekundę później (\code{12:34:42.799 UTC}, rysunek~\ref{fig:cs1_eid10}) otworzył jego pamięć z pełnymi uprawnieniami \code{0x1fffff} (\code{PROCESS_ALL_ACCESS}). Zarejestrowany stos wywołań (\textit{CallTrace}) zawierał odwołania do nieprzypisanych do żadnego pliku na dysku obszarów pamięci \code{UNKNOWN(000000000747FE60)} powiązanych z biblioteką \code{clr.dll} środowiska .NET (\textit{Self-Process Hollowing} / technika MITRE \code{T1055.001}). Ponadto podczas kolejnych uruchomień zainfekowana instancja \code{PID 624} otwierała równoległe kopie z innego katalogu (\code{PID 7472} oraz \code{9060} na pulpicie) z uprawnieniem \code{0x1} (\code{PROCESS_TERMINATE}) z kodu \code{System.ni.dll} i nieznanego regionu \code{UNKNOWN(0000000002C2153F)} w celu eliminacji zduplikowanych instancji (rysunek~\ref{fig:cs1_dedup}).
+    \item \textbf{Rozwiązywanie nazw domenowych i połączenia sieciowe (Event ID 22 oraz Event ID 3):} wyłącznie wstrzyknięty proces potomny \code{PID 1084} (a przy kolejnym wywołaniu również analogicznie zainfekowany \code{PID 624}) wykonał zapytania DNS o \code{ip-api.com} oraz \code{mail.trimnt.com}, uzyskując odpowiedź \code{::ffff:192.168.100.1} z lokalnego emulatora \code{INetSim} (rysunek~\ref{fig:cs1_eid22}). Bezpośrednio po zapytaniu DNS odnotowano zdarzenia \code{Event ID 3} (\textit{NetworkConnect}) nawiązujące połączenie TCP na port \code{80} pod adresem \code{192.168.100.1}. Próby połączeń na port \code{587/TCP} były natychmiast odrzucane przez \code{INetSim} pakietem \code{[RST, ACK]} przed ukończeniem uzgadniania TCP, stąd uwidoczniły się w pliku \code{.pcap}, lecz nie w zdarzeniach \code{Event ID 3}. W badanym wariancie nie zaobserwowano również modyfikacji kluczy rejestru autostartu (\code{Event ID 12/13}), co wskazuje na konfigurację pozbawioną modułu trwałego utrwalania (\textit{in-memory only}).
 \end{enumerate}
 
 \Figure[0.95]{cs1_sysmon_eid10.png}{Zdarzenie \code{Sysmon Event ID 10} potwierdzające wstrzyknięcie kodu (\code{PID 8932} $\rightarrow$ \code{PID 1084}) z nieprzypisanej pamięci \code{UNKNOWN(...)}}{fig:cs1_eid10}
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[b]{0.49\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{images/cs1_sysmon_eid22.png}
+        \caption{Zdarzenia \code{EID 1} i \code{EID 22} (\code{ip-api.com}, \code{mail.trimnt.com})}
+        \label{fig:cs1_eid22}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.49\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{images/cs1_sysmon_dedup.jpg}
+        \caption{Kontrola duplikatów (\code{PID 624} $\rightarrow$ \code{7472}, \code{0x1})}
+        \label{fig:cs1_dedup}
+    \end{subfigure}
+    \caption{Dodatkowe ślady behawioralne procesu potomnego Agent Tesla w dzienniku \code{Sysmon.evtx}}\label{fig:cs1_sysmon_extra}
+\end{figure}
 
 \begin{table}[H]
 \centering
