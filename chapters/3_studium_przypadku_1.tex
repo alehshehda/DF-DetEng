@@ -98,6 +98,36 @@ Bezpośrednio po rozwiązaniu nazwy \code{mail.trimnt.com} (w \code{52,085 s} pr
 
 \subsection{Analiza dzienników zdarzeń (Sysmon / Hayabusa)}\label{subsec:cs1_hayabusa}
 
+Wyeksportowany ze stacji ofiary dziennik \code{Sysmon.evtx} (2\,784 zdarzenia) przeanalizowano na węźle \code{REMnux} za pomocą narzędzia \code{Hayabusa v4.5.1} w trybie \code{dfir-timeline} (rysunek~\ref{fig:cs1_hayabusa}). Skanowanie wygenerowało 2\,454 dopasowania reguł detekcyjnych w ramach 36 unikalnych sygnatur, z czego \textbf{191 zdarzeń zaklasyfikowano jako wysoki poziom zagrożenia (\textit{high})}.
+
+\Figure[0.85]{cs1_hayabusa_summary.png}{Podsumowanie analizy dziennika \code{Sysmon.evtx} w narzędziu \code{Hayabusa}}{fig:cs1_hayabusa}
+
+Szczegółowa inspekcja wygenerowanej osi czasu (tabela~\ref{tab:cs1_sysmon_events}) ujawniła precyzyjny mechanizm wykonania ładunku w pamięci operacyjnej:
+\begin{enumerate}
+    \item \textbf{Uruchomienie pierwotne (Event ID 1):} o godzinie \code{12:34:02.742 UTC} proces \code{explorer.exe} (\code{PID 3700}) uruchomił binarium \code{sample.exe} (oryginalna nazwa \code{rLoo.exe}, \code{FogCatcher}) jako \code{PID 8932}.
+    \item \textbf{Samopowielenie i wstrzyknięcie kodu (Event ID 1 oraz Event ID 10):} o godzinie \code{12:34:42.798 UTC} proces \code{PID 8932} utworzył własny proces potomny o tej samej ścieżce binarnej (\code{PID 1084}), a milisekundę później (\code{12:34:42.799 UTC}) otworzył jego pamięć z pełnymi uprawnieniami \code{0x1fffff} (\code{PROCESS_ALL_ACCESS}). Zarejestrowany stos wywołań (\textit{CallTrace}) zawierał odwołania do nieprzypisanych do żadnego pliku na dysku obszarów pamięci \code{UNKNOWN(000000000747FE60)} powiązanych z biblioteką \code{clr.dll} środowiska .NET (\textit{Self-Process Hollowing} / technika MITRE \code{T1055.001}).
+    \item \textbf{Rozwiązywanie nazw domenowych C2 (Event ID 22):} wyłącznie wstrzyknięty proces potomny \code{PID 1084} (a przy kolejnym wywołaniu również analogicznie zainfekowany \code{PID 624}) wykonał zapytania DNS o \code{ip-api.com} oraz \code{mail.trimnt.com}, uzyskując odpowiedź \code{::ffff:192.168.100.1} z lokalnego emulatora \code{INetSim}.
+\end{enumerate}
+
+\begin{table}[H]
+\centering
+\caption{Kluczowe zdarzenia wyodrębnione z dziennika \code{Sysmon.evtx} za pomocą \code{Hayabusa}}\label{tab:cs1_sysmon_events}
+\tablefont
+\begin{tabularx}{\linewidth}{l c c L{3.0cm} Y}
+\toprule
+\hcell{Czas (UTC)} & \hcell{EID} & \hcell{Poziom} & \hcell{Proces (PID)} & \hcell{Kluczowe szczegóły zdarzenia} \\
+\midrule
+\code{12:34:02.742} & 1 & \code{high} & \code{sample.exe} (\code{8932}) & Uruchomienie przez \code{explorer.exe} (\code{3700}); reguła \code{T1204}. \\
+\code{12:34:42.798} & 1 & \code{high} & \code{sample.exe} (\code{1084}) & Proces potomny utworzony przez \code{PID 8932}; reguła \code{T1036}. \\
+\code{12:34:42.799} & 10 & \code{high} & \code{8932} $\rightarrow$ \code{1084} & Dostęp \code{0x1fffff}; \code{CallTrace: UNKNOWN(...) + clr.dll} (\code{T1055.001}). \\
+\code{12:34:47.053} & 22 & \code{info} & \code{sample.exe} (\code{1084}) & Zapytanie DNS \code{ip-api.com} $\rightarrow$ \code{::ffff:192.168.100.1}. \\
+\code{12:34:49.472} & 22 & \code{info} & \code{sample.exe} (\code{1084}) & Zapytanie DNS \code{mail.trimnt.com} $\rightarrow$ \code{::ffff:192.168.100.1}. \\
+\code{12:35:46.537} & 22 & \code{info} & \code{sample.exe} (\code{624}) & Kolejna instancja potomna (\code{296} $\rightarrow$ \code{624}): DNS \code{ip-api.com}. \\
+\code{12:35:48.947} & 22 & \code{info} & \code{sample.exe} (\code{624}) & Zapytanie DNS \code{mail.trimnt.com} $\rightarrow$ \code{::ffff:192.168.100.1}. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
 \section{Korelacja zdarzeń}\label{sec:cs1_korelacja}
 
 \section{Reguły detekcyjne i wskaźniki IoC/IoA}\label{sec:cs1_inzynieria_detekcji}
