@@ -22,9 +22,81 @@ Analizowany wariant opiera się na wieloetapowej procedurze infekcji mającej na
 
 \section{Analiza statyczna i uruchomienie próbki}\label{sec:cs1_triage}
 
+Pierwszy etap badania objął statyczną ocenę próbki pobranej z repozytorium MalwareBazaar na stacji analitycznej \code{REMnux}. Podstawowe parametry identyfikacyjne wyznaczono za pomocą poleceń \code{md5sum}, \code{sha256sum}, \code{file} oraz narzędzia \code{peframe} (tabela~\ref{tab:cs1_static}, rysunek~\ref{fig:cs1_hashes}).
+
+\begin{table}[H]
+\centering
+\caption{Właściwości statyczne badanej próbki Agent Tesla}\label{tab:cs1_static}
+\tablefont
+\begin{tabularx}{\linewidth}{L{4.2cm} Y}
+\toprule
+\hcell{Parametr} & \hcell{Wartość zaobserwowana} \\
+\midrule
+Nazwa robocza / rozmiar & \code{sample.exe} / \code{785 920} bajtów (ok. 767,5 KiB) \\
+Format pliku & \code{PE32 executable (GUI) Intel 80386 Mono/.Net assembly} \\
+MD5 & \hash{dc91061d394793fed79904744d9e44ff} \\
+SHA-1 & \hash{ad78863afe96775b02035f34fe13dd8fd7afd490} \\
+SHA-256 & \hash{e7536ad917c46265eb4819dca39b6603d4e8472258cd20e1af78efc6c20f48b2} \\
+Imphash & \hash{f34d5f2d4577ed6d9ceec516c1f5a744} \\
+Znacznik czasu kompilacji & \code{2026-12-04 09:53:07} \\
+Sekcje PE / cechy & \code{.rsrc}, \code{.reloc}, \code{.text} (entropia \textbf{7,68} -- \textit{packer}, \code{Xor}) \\
+Metadane zaszyte w PE & \code{ProductName: FogCatcher}, \code{OriginalFilename: rLoo.exe} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\Figure[0.85]{cs1_hashes.png}{Wyznaczenie sum kontrolnych MD5 oraz SHA-256 badanej próbki}{fig:cs1_hashes}
+
+Analiza w narzędziu \code{peframe} (rysunek~\ref{fig:cs1_peframe}) ujawniła, że plik jest aplikacją \code{.NET Framework 4.5} importującą wyłącznie bibliotekę uruchomieniową \code{mscoree.dll} oraz szereg przestrzeni nazw \code{System.IO}, \code{System.Data} i \code{System.Linq} wraz z obfuskowanymi identyfikatorami (\code{ua.4NT}, \code{r8.DC7}, \code{20Q6y.cc}). Podwyższona entropia sekcji \code{.text} (\textbf{7,68}) oraz detekcja operacji \code{Xor} wskazują na obecność zaszyfrowanego ładunku wewnątrz warstwy ładującej.
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[b]{0.57\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{images/cs1_peframe_1.jpg}
+        \caption{Nagłówek PE, sekcje oraz metadane}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.40\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{images/cs1_peframe_2.png}
+        \caption{Importy i obfuskowane nazwy}
+    \end{subfigure}
+    \caption{Wynik analizy statycznej próbki w narzędziu \code{peframe}}\label{fig:cs1_peframe}
+\end{figure}
+
+Narzędzie \code{FLOSS} zgłosiło brak wsparcia dla deobfuskacji kodu pośredniego MSIL w plikach \code{.NET}, dlatego analizę ciągów znaków uzupełniono poleceniem \code{strings -n 6}. Ujawniło ono mechanizm działania pierwszego etapu infekcji (\textit{steganograficzny loader}):
+\begin{itemize}
+    \item plik podszywa się pod aplikację okienkową \code{FogCatcher} (\code{rLoo.exe}) z wbudowanym zasobem \code{FogCatcher.Properties.Resources.resources},
+    \item obecność klas i metod \code{System.Drawing.Bitmap}, \code{GetPixel} oraz \code{PixelByteSource} wskazuje na przechowywanie zaszyfrowanego ładunku w pikselach osadzonego obrazu BMP,
+    \item wywołania refleksji \code{.NET} (\code{AppDomain.GetCurrentDomain}, \code{GetExportedTypes}, \code{Activator}, \code{InvokeMember} w klasie \code{Kv3Runner}) odpowiadają za dynamiczne załadowanie i uruchomienie właściwego modułu Agent Tesla bezpośrednio w pamięci operacyjnej.
+\end{itemize}
+
+Po zakończeniu analizy statycznej przywrócono bazowe migawki obu maszyn wirtualnych (\code{Clean_Gateway} oraz \code{Clean_Baseline_Preinfection}). Na węźle \code{REMnux} uruchomiono emulator \code{INetSim} oraz rejestrację ruchu sieciowego w \code{tshark} (od \code{12:33:54 UTC}). Próbkę \code{sample.exe} przeniesiono na stację \code{Windows 10} i uruchomiono -- zgodnie z charakterystyką trojana typu infostealer program wykonał się w tle bez wyświetlania okna interfejsu użytkownika. Po upływie około 3 minut wykonano migawkę stanu maszyny wirtualnej w celu bezagentowego zabezpieczenia pamięci RAM (\code{.vmem}), a następnie zatrzymano przechwyt ruchu (\code{agenttesla_traffic.pcap}, 172~KiB), zabezpieczono dziennik \code{INetSim} (9,3~MiB) oraz wyeksportowano dzienniki zdarzeń \code{Sysmon.evtx} (3140~KB) i \code{PowerShell.evtx} (68~KB) poleceniem \code{wevtutil epl}.
+
 \section{Analiza pamięci RAM}\label{sec:cs1_analiza_ram}
 
 \section{Analiza logów i ruchu sieciowego}\label{sec:cs1_analiza_logow}
+
+\subsection{Analiza ruchu sieciowego}\label{subsec:cs1_siec}
+
+Zebrany plik przechwyconego ruchu \code{agenttesla_traffic.pcap} oraz dziennik \code{intesim_service.log} poddano analizie w narzędziu \code{tshark}, filtrując zapytania DNS, żądania HTTP oraz próby połączeń na portach pocztowych (\code{25/TCP}, \code{465/TCP}, \code{587/TCP}). W pierwszej kolejności odseparowano legitymacyjny ruch tła systemu Windows oraz przeglądarki Edge (m.in. sprawdzanie list CRL pod adresem \code{c.pki.goog}, pobieranie certyfikatów \code{ctldl.windowsupdate.com} oraz test łączności \code{www.msftconnecttest.com}).
+
+Po odrzuceniu szumu systemowego zidentyfikowano dwa jednoznaczne etapy komunikacji złośliwego oprogramowania (rysunek~\ref{fig:cs1_tshark_dns}):
+\begin{enumerate}
+    \item \textbf{Weryfikacja środowiska (\textit{Anti-Sandbox}):} o godzinie \code{12:34:43.64 UTC} stacja ofiary (\code{192.168.100.10}) rozwiązała domenę \code{ip-api.com} i wysłała żądanie \code{GET /line/?fields=hosting}. Mechanizm ten służy sprawdzeniu, czy zewnętrzny adres IP należy do centrum danych lub środowiska chmurowego. Emulator \code{INetSim} zwrócił odpowiedź zastępczą (rysunek~\ref{fig:cs1_inetsim}), dzięki czemu próbka uznała środowisko za stację końcową i przeszła do kolejnego etapu. Zapytanie było ponawiane cyklicznie co 60 sekund (\code{12:35:43.13 UTC}).
+    \item \textbf{Rozpoznanie serwera eksfiltracji C2:} 2,4 sekundy później (\code{12:34:46.04 UTC}) próbka skierowała zapytanie DNS o domenę \code{mail.trimnt.com}, wskazującą na serwer pocztowy wykorzystywany do eksfiltracji danych.
+\end{enumerate}
+
+\Figure[0.95]{cs1_tshark_dns_http.jpg}{Zapytania DNS oraz HTTP zidentyfikowane w pliku \code{agenttesla\_traffic.pcap} (kolorem czerwonym wyróżniono komunikację złośliwą)}{fig:cs1_tshark_dns}
+
+\Figure[0.92]{cs1_inetsim_log.png}{Zapis zapytań \code{ip-api.com} oraz \code{mail.trimnt.com} w dzienniku emulatora \code{INetSim}}{fig:cs1_inetsim}
+
+Bezpośrednio po rozwiązaniu nazwy \code{mail.trimnt.com} (w \code{52,085 s} przechwyconego ruchu) stacja ofiary podjęła próbę nawiązania połączenia TCP na porcie \textbf{\code{587/TCP}} (protokół \textit{SMTP Submission}, rysunek~\ref{fig:cs1_tshark_smtp}). Próba ta powtórzyła się po upływie ok. 60 sekund (\code{111,558 s}, zmiana portu źródłowego z \code{50086} na \code{50092}), co potwierdza obecność cyklicznego mechanizmu eksfiltracji skradzionych poświadczeń i zrzutów ekranu. Ponieważ domyślna konfiguracja usługi SMTP w \code{INetSim} nasłuchuje na portach \code{25} i \code{465}, węzeł \code{192.168.100.1} odpowiadał flagą \code{[RST, ACK]} -- sam fakt kierowania ruchu na port \code{587/TCP} jednoznacznie potwierdza jednak konfigurację kanału C2 typu SMTP.
+
+\Figure[0.95]{cs1_tshark_smtp_587.jpg}{Cykliczne próby nawiązania połączeń SMTP na port \code{587/TCP} w przechwycie \code{agenttesla\_traffic.pcap}}{fig:cs1_tshark_smtp}
+
+\subsection{Analiza dzienników zdarzeń (Sysmon / Hayabusa)}\label{subsec:cs1_hayabusa}
 
 \section{Korelacja zdarzeń}\label{sec:cs1_korelacja}
 
