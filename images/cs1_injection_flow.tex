@@ -1,6 +1,6 @@
-\begin{tikzpicture}[node distance=1.1cm and 1.9cm]
+\begin{tikzpicture}[node distance=1.2cm and 2.2cm]
     % Węzły na stacji ofiary (Windows 10)
-    \node[block, text width=2.8cm, minimum height=2.2cm] (exp) {%
+    \node[block, text width=2.9cm, minimum height=2.3cm] (exp) {%
         \textbf{explorer.exe}\\
         (\texttt{PID 3700})\\[4pt]
         Uruchomienie pliku\\
@@ -8,37 +8,37 @@
         \texttt{12:34:02 UTC}
     };
 
-    \node[accent, right=1.3cm of exp, text width=3.5cm, minimum height=2.2cm] (ldr) {%
+    \node[accent, right=1.8cm of exp, text width=4.0cm, minimum height=2.3cm] (ldr) {%
         \textbf{Loader FogCatcher}\\
         \texttt{sample.exe} (\texttt{PID 8932})\\[4pt]
         1. \texttt{GetPixel()} z BMP + \texttt{XOR}\\
-        2. Rozszyfrowany kod w RAM\\
+        2. Odszyfrowany kod w RAM\\
         (\texttt{clr.dll} $\rightarrow$ \texttt{UNKNOWN(...)})
     };
 
-    \node[accent, draw=acadRed, fill=acadBlueFill, right=2.6cm of ldr, text width=3.5cm, minimum height=2.2cm] (chld) {%
+    \node[accent, draw=acadRed, fill=acadBlueFill, right=3.8cm of ldr, text width=3.8cm, minimum height=2.3cm] (chld) {%
         \textbf{Proces potomny}\\
         \texttt{sample.exe} (\texttt{PID 1084})\\[4pt]
-        1. Start w trybie zawieszonym\\
+        1. Start jako zawieszony\\
         2. Wstrzyknięty \textbf{Agent Tesla}\\
         (\textit{Self-Process Hollowing})
     };
 
     % Kontrola duplikatów poniżej
-    \node[block, below=0.95cm of chld, text width=3.5cm, minimum height=1.35cm] (dup) {%
+    \node[block, below=1.25cm of chld, text width=3.8cm, minimum height=1.35cm] (dup) {%
         \textbf{Równoległe kopie}\\
         \texttt{PID 7472}, \texttt{PID 9060} (Pulpit)\\
         Zamykane przez \texttt{PID 624}
     };
 
     % Węzły sieciowe (REMnux / INetSim)
-    \node[block, above right=-0.25cm and 2.1cm of chld, text width=3.5cm, minimum height=1.55cm] (san) {%
+    \node[block, above right=-0.2cm and 2.3cm of chld, text width=3.8cm, minimum height=1.55cm] (san) {%
         \textbf{Anti-Sandbox (HTTP/80)}\\
         \texttt{ip-api.com/line/?fields=hosting}\\
         \texttt{EID 22 + EID 3} (\texttt{12:34:47 UTC})
     };
 
-    \node[block, draw=acadRed, below=0.55cm of san, text width=3.5cm, minimum height=1.55cm] (c2) {%
+    \node[block, draw=acadRed, below=0.6cm of san, text width=3.8cm, minimum height=1.55cm] (c2) {%
         \textbf{Eksfiltracja C2 (SMTP/587)}\\
         \texttt{mail.trimnt.com:587}\\
         \texttt{EID 22 + tshark} co 60 s (\texttt{RST, ACK})
@@ -46,20 +46,20 @@
 
     % Strefy bezpieczeństwa
     \begin{scope}[on background layer]
-        \node[zone, inner sep=12pt, fit=(exp)(ldr)(chld)(dup),
+        \node[zone, inner sep=14pt, fit=(exp)(ldr)(chld)(dup),
               label={[font=\scriptsize\bfseries, text=acadBlue]above:Stacja ofiary -- Windows 10 (\texttt{192.168.100.10})}] (zwin) {};
-        \node[zone, inner sep=12pt, fit=(san)(c2),
+        \node[zone, inner sep=14pt, fit=(san)(c2),
               label={[font=\scriptsize\bfseries, text=acadMuted]above:REMnux / INetSim (\texttt{192.168.100.1})}] (zrem) {};
     \end{scope}
 
     % Przepływy
-    \draw[flow] (exp.east) -- node[above, align=center, font=\tiny] {\texttt{EID 1}\\\texttt{T1204}} (ldr.west);
+    \draw[flow] (exp.east) -- node[above=2pt, align=center, font=\tiny] {\texttt{EID 1}\\\texttt{T1204}} (ldr.west);
 
-    \draw[flow] ($(ldr.east)+(0,0.45)$) -- node[above, align=center, font=\tiny] {1. \texttt{EID 1}: utworzenie procesu\\\texttt{T1036} (\texttt{12:34:42.798})} ($(chld.west)+(0,0.45)$);
+    \draw[flow] ($(ldr.east)+(0,0.48)$) -- node[above=2pt, align=center, font=\tiny] {1. \texttt{EID 1}: utworzenie procesu\\\texttt{T1036} (\texttt{12:34:42.798})} ($(chld.west)+(0,0.48)$);
 
-    \draw[alert] ($(ldr.east)+(0,-0.45)$) -- node[below, align=center, font=\tiny, text=acadRed] {2. \texttt{EID 10}: \texttt{0x1fffff} (\texttt{T1055.001})\\z pamięci \texttt{UNKNOWN(...)}} ($(chld.west)+(0,-0.45)$);
+    \draw[alert] ($(ldr.east)+(0,-0.48)$) -- node[below=2pt, align=center, font=\tiny, text=acadRed] {2. \texttt{EID 10}: \texttt{0x1fffff} (\texttt{T1055.001})\\z pamięci \texttt{UNKNOWN(...)}} ($(chld.west)+(0,-0.48)$);
 
-    \draw[ctrl] (chld.south) -- node[right, align=left, font=\tiny] {\texttt{EID 10}: \texttt{0x1}\\(\texttt{PROCESS\_TERMINATE})} (dup.north);
+    \draw[ctrl] (chld.south) -- node[right=2pt, align=left, font=\tiny] {\texttt{EID 10}: \texttt{0x1}\\(\texttt{PROCESS\_TERMINATE})} (dup.north);
 
     \draw[flow] ($(chld.east)+(0,0.35)$) -- (san.west);
     \draw[alert] ($(chld.east)+(0,-0.35)$) -- (c2.west);
