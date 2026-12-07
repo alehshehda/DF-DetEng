@@ -2,7 +2,7 @@
 
 \section{Tło techniczne}\label{sec:tlo_techniczne}
 
-Współczesne złośliwe oprogramowanie, takie jak trojany zdalnego dostępu (RAT) oraz programy wykradające dane (Infostealer), powszechnie wykorzystuje techniki omijania klasycznych mechanizmów obronnych. Zamiast zapisywać pliki wykonywalne bezpośrednio na dysku, atakujący opierają wykonanie na wbudowanych narzędziach systemowych (\textit{Living off the Land Binaries}, LOLBins) oraz bezpośredniej manipulacji pamięcią operacyjną procesów. Do najczęściej spotykanych technik należą:
+Współczesne złośliwe oprogramowanie, takie jak trojany zdalnego dostępu (RAT) oraz programy wykradające dane (infostealer), powszechnie wykorzystuje techniki omijania klasycznych mechanizmów obronnych. Zamiast zapisywać pliki wykonywalne bezpośrednio na dysku, atakujący opierają wykonanie na wbudowanych narzędziach systemowych (\textit{Living off the Land Binaries}, LOLBins) oraz bezpośredniej manipulacji pamięcią operacyjną procesów. Do najczęściej spotykanych technik należą:
 \begin{itemize}
     \item \textbf{Wstrzykiwanie kodu (\textit{Process Injection}):} alokacja pamięci wirtualnej w przestrzeni adresowej innego, działającego procesu i zapisanie w niej złośliwego ładunku wraz z uruchomieniem zdalnego wątku.
     \item \textbf{Drążenie procesów (\textit{Process Hollowing}):} utworzenie legalnego procesu systemowego (np. \code{svchost.exe}, \code{explorer.exe}) w stanie zawieszonym, usunięcie jego oryginalnej sekcji kodu z pamięci i zastąpienie jej obrazem złośliwego programu przed wznowieniem wykonania.
@@ -15,7 +15,7 @@ W rezultacie programy antywirusowe oparte na statycznych sygnaturach plikowych c
 
 Zespoły zajmujące się monitorowaniem bezpieczeństwa i reagowaniem na incydenty (SOC/DFIR) mierzą się z problemem niskiej trwałości prostych wskaźników kompromitacji (IoC). Zgodnie z modelem Piramidy Bólu Davida Bianco \cite{bianco2013pyramid}, sumy kontrolne plików czy adresy IP i domeny serwerów C2 są bardzo łatwe do zmiany przez atakującego poprzez ponowne spakowanie pliku lub rotację infrastruktury sieciowej.
 
-Trwałą skuteczność detekcji daje dopiero identyfikacja wskaźników aktywności (IoA) oraz wzorców zachowań (TTP) sklasyfikowanych w bazie MITRE ATT\&CK \cite{mitre_attack}. Opracowanie takich reguł wymaga jednak połączenia dwóch uzupełniających się perspektyw:
+Trwałą skuteczność detekcji zapewnia identyfikacja wskaźników aktywności (IoA) oraz wzorców zachowań (TTP) sklasyfikowanych w bazie MITRE ATT\&CK \cite{mitre_attack}. Opracowanie takich reguł wymaga połączenia dwóch uzupełniających się perspektyw:
 \begin{enumerate}
     \item analizy zrzutu pamięci RAM, która pokazuje stan procesów, wstrzyknięte sekcje kodu oraz niezaszyfrowane ciągi znaków w momencie infekcji,
     \item analizy dzienników zdarzeń systemowych i ruchu sieciowego, które pozwalają odtworzyć chronologiczny przebieg ataku od uruchomienia próbki po utrwalenie obecności w systemie.
@@ -32,7 +32,7 @@ Cele szczegółowe obejmują:
     \item konfigurację bezpiecznego środowiska wirtualnego z symulacją usług sieciowych i rozszerzonym logowaniem zdarzeń systemowych,
     \item kontrolowane uruchomienie badanych próbek złośliwego oprogramowania oraz pobranie materiału dowodowego (zrzutu pamięci RAM, dzienników zdarzeń i ruchu sieciowego),
     \item przeprowadzenie analizy pamięci operacyjnej oraz korelacji logów w celu rekonstrukcji przebiegu infekcji i wyodrębnienia wstrzykniętych ładunków,
-    \item przygotowanie i przetestowanie autorskich reguł detekcyjnych w formatach YARA oraz Sigma wraz ze zbiorczym zestawieniem wykrytych wskaźników kompromitacji i aktywności.
+    \item przygotowanie i przetestowanie reguł detekcyjnych w formatach YARA oraz Sigma wraz ze zbiorczym zestawieniem wykrytych wskaźników kompromitacji i aktywności.
 \end{enumerate}
 
 \subsection*{Zakres i założenia projektowe}

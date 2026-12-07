@@ -1,0 +1,89 @@
+% !tikz-libs: babel,positioning,arrows.meta,calc,shapes.multipart
+% Schemat korelacji źródeł dowodowych oraz dwuetapowej walidacji reguł detekcyjnych.
+\begin{tikzpicture}[
+  >= {Stealth[length=2.2mm, width=1.5mm]},
+  src/.style = {
+    splitcard,
+    text width=4.15cm,
+    inner sep=5pt,
+    align=center,
+    rectangle split part align={center, center}
+  },
+  widebox/.style = {
+    block,
+    text width=13.95cm,
+    minimum height=0.88cm,
+    align=center
+  },
+  rulebox/.style = {
+    block,
+    text width=6.5cm,
+    minimum height=0.88cm,
+    align=center
+  }
+]
+
+  % --- 1. Trzy źródła dowodowe ---
+  \node[src] (ram_card) {%
+    \textbf{Pamięć RAM}%
+    \nodepart{two}%
+    \texttt{.vmem} + \texttt{.vmsn}\\
+    Procesy, RWX, \texttt{Volatility 3}%
+  };
+
+  \node[src, right=0.40cm of ram_card] (evtx_card) {%
+    \textbf{Dzienniki zdarzeń}%
+    \nodepart{two}%
+    \texttt{.evtx} (\texttt{Sysmon}, PowerShell)\\
+    Procesy, rejestr, \texttt{Hayabusa}%
+  };
+
+  \node[src, right=0.40cm of evtx_card] (pcap_card) {%
+    \textbf{Ruch sieciowy}%
+    \nodepart{two}%
+    \texttt{.pcap} (\texttt{tshark})\\
+    Zapytania DNS, C2 (\texttt{INetSim})%
+  };
+
+  % --- 2. Blok korelacji artefaktów ---
+  \coordinate (bus_top) at ($(evtx_card.south)+(0,-0.34cm)$);
+
+  \node[widebox, below=0.68cm of evtx_card] (corr_box) {%
+    \textbf{Korelacja artefaktów}\\
+    \texttt{PID / ProcessGuid} $\cdot$ adresy IP i porty $\cdot$ znaczniki czasu UTC%
+  };
+
+  \draw[semithick, draw=acadInk] (ram_card.south) |- (bus_top);
+  \draw[semithick, draw=acadInk] (pcap_card.south) |- (bus_top);
+  \draw[flow] (evtx_card.south) -- (corr_box.north);
+
+  % --- 3. Reguły detekcyjne ---
+  \coordinate (bus_mid) at ($(corr_box.south)+(0,-0.34cm)$);
+
+  \node[rulebox] (yara_box) at ($(corr_box.south)+(-3.725cm,-1.16cm)$) {%
+    \textbf{Reguły YARA}\\
+    Wzorce bajtowe w RAM i plikach%
+  };
+
+  \node[rulebox] (sigma_box) at ($(corr_box.south)+(3.725cm,-1.16cm)$) {%
+    \textbf{Reguły Sigma}\\
+    Sekwencje zdarzeń w logach \texttt{.evtx}%
+  };
+
+  \draw[semithick, draw=acadInk] (corr_box.south) -- (bus_mid);
+  \draw[flow] (bus_mid) -| (yara_box.north);
+  \draw[flow] (bus_mid) -| (sigma_box.north);
+
+  % --- 4. Dwuetapowa walidacja ---
+  \coordinate (bus_bot) at ($(corr_box.south|-yara_box.south)+(0,-0.34cm)$);
+
+  \node[widebox, below=0.68cm of $(yara_box.south)!0.5!(sigma_box.south)$] (val_box) {%
+    \textbf{Dwuetapowa walidacja reguł}\\
+    Test \textit{True Positive} (materiał poinfekcyjny) oraz test \textit{False Positive} (stan bazowy)%
+  };
+
+  \draw[semithick, draw=acadInk] (yara_box.south) |- (bus_bot);
+  \draw[semithick, draw=acadInk] (sigma_box.south) |- (bus_bot);
+  \draw[flow] (bus_bot) -- (val_box.north);
+
+\end{tikzpicture}

@@ -2,7 +2,7 @@
 
 \section{Topologia sieci i wirtualizacja}\label{sec:topologia_wirtualizacja}
 
-Środowisko badawcze zostało zaprojektowane jako całkowicie odizolowana sieć wirtualna w środowisku \code{VMware Workstation Pro}. Celem konfiguracji jest uniemożliwienie wydostania się złośliwego kodu z izolowanego środowiska, przy jednoczesnym zapewnieniu próbkom odpowiedzi sieciowych niezbędnych do pełnego uruchomienia. Schemat połączeń przedstawiono na rysunku \ref{fig:topologia_lab}, a konfigurację adresacji w tabeli \ref{tab:adresacja_sieciowa}.
+Środowisko badawcze uruchomiono w odizolowanej sieci wirtualnej w programie VMware Workstation Pro. Konfiguracja uniemożliwia wydostanie się złośliwego kodu poza sieć testową, a jednocześnie dostarcza próbkom odpowiedzi sieciowych niezbędnych do uruchomienia. Schemat połączeń przedstawiono na rysunku \ref{fig:topologia_lab}, a konfigurację adresacji w tabeli \ref{tab:adresacja_sieciowa}.
 
 \TikzFigure[1.0]{topology.tex}{Topologia połączeń w odizolowanej sieci laboratoryjnej}{fig:topologia_lab}
 
@@ -21,30 +21,45 @@ Windows 10 x64 & \code{192.168.100.10} & Stacja ofiary & Uruchamianie badanych p
 \end{tabularx}
 \end{table}
 
-Komunikacja pomiędzy maszynami odbywa się w wydzielonym segmencie sieci wirtualnej \code{VMnetX} (\textit{Host-only}). W konfiguracji wirtualnego przełącznika (\code{Virtual Network Editor}, rysunek \ref{fig:vmware_vnet}) wprowadzono następujące restrykcje:
+Komunikacja pomiędzy maszynami odbywa się w wydzielonym segmencie sieci wirtualnej \code{VMnetX} (\textit{Host-only}). W konfiguracji wirtualnego przełącznika (Virtual Network Editor, rysunek \ref{fig:vmware_vnet}) wprowadzono następujące restrykcje:
 \begin{itemize}
-    \item wyłączono wbudowany serwer \code{DHCP}, co wymusza statyczną alokację adresów IP i eliminuje niepożądany rozgłoszeniowy ruch sieciowy,
+    \item wyłączono wbudowany serwer DHCP, co wymusza statyczną alokację adresów IP i eliminuje niepożądany ruch rozgłoszeniowy,
     \item odpięto wirtualny interfejs systemu gospodarza, uniemożliwiając bezpośrednią komunikację pomiędzy badaną stacją a systemem analityka,
     \item zdefiniowano podsieć laboratoryjną \code{192.168.100.0/24}.
 \end{itemize}
 
 \Figure[0.75]{vmware_vnet_vmnet2.png}{Konfiguracja odizolowanego segmentu sieci wirtualnej VMnetX}{fig:vmware_vnet}
 
-Obie maszyny wirtualne (\code{REMnux} oraz \code{Windows 10}) zostały przypisane do tego samego segmentu poprzez ustawienie karty sieciowej w tryb \textit{Custom: Specific virtual network} $\rightarrow$ \code{VMnetX} (rysunek \ref{fig:vmware_nic}). W rezultacie stacja ofiary widzi wyłącznie węzeł analityczny \code{REMnux}.
+Obie maszyny wirtualne (REMnux oraz Windows 10) przypisano do tego samego segmentu przez ustawienie karty sieciowej w tryb \textit{Custom: Specific virtual network} $\rightarrow$ \code{VMnetX} (rysunek \ref{fig:vmware_nic}). W rezultacie stacja ofiary widzi wyłącznie węzeł analityczny REMnux.
 
 \Figure[0.60]{vmware_nic_vmnet2.png}{Przypisanie wirtualnej karty sieciowej}{fig:vmware_nic}
 
-Zastosowanie środowiska \code{VMware Workstation Pro} zapewnia dwie korzyści istotne dla analizy śledczej:
+Zastosowanie VMware Workstation Pro zapewnia dwie korzyści istotne dla analizy śledczej:
 \begin{itemize}
-    \item \textbf{Bezagentowa akwizycja pamięci RAM:} wstrzymanie maszyny wirtualnej lub wykonanie migawki zapisuje na dysku hosta surowy obraz pamięci fizycznej gościa (\code{.vmem}). Pozwala to pobrać zawartość pamięci RAM z zewnątrz, bez uruchamiania dodatkowych programów na zainfekowanej stacji i bez modyfikowania stanu jej procesów.
-    \item \textbf{Izolacja od hosta i maskowanie wirtualizacji:} na stacji ofiary zrezygnowano z instalacji pakietu dodatków \code{VMware Tools}, wyłączono współdzielenie schowka oraz folderów z systemem gospodarza, a w konfiguracji maszyny ograniczono widoczność podstawowych identyfikatorów wirtualizatora. Chroni to system hosta oraz zapobiega przedwczesnemu przerwaniu działania przez próbki wyposażone w mechanizmy wykrywania środowisk wirtualnych (\textit{Anti-VM}).
+    \item \textbf{Bezagentowa akwizycja pamięci RAM:} wstrzymanie maszyny wirtualnej lub wykonanie migawki zapisuje na dysku hosta surowy obraz pamięci fizycznej gościa (\code{.vmem}). Przy przydziale co najmniej 4 GB pamięci RAM obok pliku \code{.vmem} zabezpieczany jest również odpowiadający mu plik metadanych (\code{.vmsn} lub \code{.vmss}), opisujący mapowanie obszarów pamięci fizycznej wokół przestrzeni PCI (\textit{PCI hole}). Wykorzystanie lokalnych tablic symboli ISF dla docelowej kompilacji jądra Windows (w tym przekonwertowanego pliku \code{ntkrnlmp.pdb}) umożliwia prowadzenie analizy w Volatility 3 całkowicie offline, bez uruchamiania dodatkowych programów na zainfekowanej stacji.
+    \item \textbf{Izolacja od hosta i maskowanie wirtualizacji:} na stacji ofiary zrezygnowano z instalacji pakietu dodatków VMware Tools, wyłączono współdzielenie schowka, przeciąganie plików (\textit{Drag and Drop}) oraz foldery współdzielone z systemem gospodarza (rysunek \ref{fig:vmware_isolation}). Z konfiguracji sprzętowej maszyny usunięto zbędne urządzenia wirtualne (kontroler USB, kartę dźwiękową, drukarkę) oraz wyłączono akcelerację 3D, pozostawiając emulowaną kartę sieciową \code{e1000e}. W pliku konfiguracyjnym \code{.vmx} (listing \ref{lst:vmx_hardening}) zablokowano kanały komunikacji z hiperwizorem oraz zamaskowano podstawowy identyfikator wirtualizacji CPUID (\code{hypervisor.cpuid.v0 = "FALSE"}), co chroni system hosta i ogranicza przedwczesne przerwanie działania przez próbki z mechanizmami \textit{Anti-VM}.
 \end{itemize}
+
+\Figure[0.72]{vmware_guest_isolation.png}{Wyłączenie opcji integracji gościa z hostem w VMware Workstation Pro}{fig:vmware_isolation}
+
+\begin{lstlisting}[caption={Parametry izolacji oraz maskowania wirtualizacji w pliku konfiguracyjnym \texttt{.vmx}}, label={lst:vmx_hardening}]
+ethernet0.virtualDev = "e1000e"
+isolation.tools.hgfs.disable = "TRUE"
+isolation.tools.copy.disable = "TRUE"
+isolation.tools.paste.disable = "TRUE"
+isolation.tools.dnd.disable = "TRUE"
+isolation.tools.setGUIOptions.enable = "FALSE"
+isolation.tools.guestInitiatedUpgrade.disable = "TRUE"
+isolation.tools.unity.disable = "TRUE"
+monitor_control.restrict_backdoor = "TRUE"
+hypervisor.cpuid.v0 = "FALSE"
+\end{lstlisting}
 
 \section{Przygotowanie stacji Windows}\label{sec:konfiguracja_windows}
 
-Na stacji ofiary z systemem \code{Windows 10 x64} wprowadzono zmiany konfiguracyjne mające na celu zapewnienie łączności w wydzielonej podsieci oraz umożliwienie pełnego uruchamiania malware bez ingerencji mechanizmów ochronnych.
+Na stacji ofiary (Windows 10 x64) skonfigurowano łączność w wydzielonej podsieci oraz wyłączono mechanizmy ochronne, aby umożliwić pełne uruchomienie badanych próbek.
 
-W pierwszej kolejności skonfigurowano statyczne parametry IPv4 (rysunek \ref{fig:win_ipv4}): adres stacji \code{192.168.100.10}, maskę podsieci \code{255.255.255.0} oraz bramę domyślną i serwer DNS wskazujące na węzeł analityczny \code{REMnux} (\code{192.168.100.1}). Poprawność komunikacji oraz przekierowania zapytań domenowych przez \code{INetSim} potwierdzono poleceniami \code{ping} oraz \code{nslookup} (rysunek \ref{fig:win_connectivity}).
+W pierwszej kolejności skonfigurowano statyczne parametry IPv4 (rysunek \ref{fig:win_ipv4}): adres stacji \code{192.168.100.10}, maskę podsieci \code{255.255.255.0} oraz bramę domyślną i serwer DNS wskazujące na węzeł REMnux (\code{192.168.100.1}), przy jednoczesnym wyłączeniu protokołu IPv6. Poprawność komunikacji oraz obsługi zapytań DNS przez INetSim potwierdzono poleceniami \code{ping} oraz \code{nslookup} (rysunek \ref{fig:win_connectivity}). Szczelność izolacji zweryfikowano także próbą połączenia z zewnętrznym adresem \code{8.8.8.8} oraz adresem fizycznego hosta, uzyskując 100\% strat pakietów.
 
 \begin{figure}
     \centering
@@ -64,10 +79,10 @@ W pierwszej kolejności skonfigurowano statyczne parametry IPv4 (rysunek \ref{fi
 
 Następnie wyłączono wbudowane mechanizmy zabezpieczeń systemu operacyjnego:
 \begin{itemize}
-    \item dezaktywowano ochronę w czasie rzeczywistym, ochronę dostarczaną z chmury, monitorowanie behawioralne oraz ochronę przed naruszeniami w usłudze \code{Windows Defender} (rysunek \ref{fig:win_def_off}),
-    \item wyłączono filtry \code{SmartScreen} dla aplikacji i plików (rysunek \ref{fig:win_smart_off}),
-    \item wyłączono blokady wykonywania skryptów \code{PowerShell} oraz skanowanie za pośrednictwem interfejsu \code{AMSI}, co pozwala na wykonanie obfuskowanych skryptów ładujących,
-    \item wyłączono zaporę ogniową \code{Windows Defender Firewall} dla wszystkich profili sieciowych (rysunek \ref{fig:win_fw_off}),
+    \item dezaktywowano ochronę w czasie rzeczywistym, ochronę dostarczaną z chmury, monitorowanie behawioralne oraz ochronę przed naruszeniami w usłudze Windows Defender (rysunek \ref{fig:win_def_off}),
+    \item wyłączono filtry SmartScreen dla aplikacji i plików (rysunek \ref{fig:win_smart_off}),
+    \item wyłączono blokady wykonywania skryptów PowerShell oraz inspekcję w czasie rzeczywistym realizowaną przez silnik Windows Defender za pośrednictwem interfejsu AMSI, co umożliwia uruchomienie obfuskowanych skryptów ładujących,
+    \item wyłączono zaporę Windows Defender Firewall dla wszystkich profili sieciowych (rysunek \ref{fig:win_fw_off}),
     \item zatrzymano usługę automatycznych aktualizacji \code{wuauserv} (rysunek \ref{fig:win_upd_off}), eliminując zbędny ruch sieciowy w trakcie badań.
 \end{itemize}
 
@@ -89,15 +104,28 @@ Następnie wyłączono wbudowane mechanizmy zabezpieczeń systemu operacyjnego:
 
 \Figure[0.75]{win_firewall_off.png}{Wyłączenie zapory Windows Defender Firewall}{fig:win_fw_off}
 
-\Figure[0.50]{win_update_stopped.png}{Zatrzymanie usługi automatycznych aktualizacji Windows Update}{fig:win_upd_off}
+\Figure[0.42]{win_update_stopped.png}{Zatrzymanie usługi automatycznych aktualizacji Windows Update}{fig:win_upd_off}
 
-W kolejnym kroku skonfigurowano rozszerzoną rejestrację zdarzeń telemetrycznych. Standardowe dzienniki systemu Windows nie rejestrują szczegółowych operacji na procesach i pamięci, dlatego na stacji zainstalowano usługę \code{Sysmon} \cite{russinovich_sysmon} z konfiguracją opartą na profilu \code{Sysmon-Modular} \cite{sysmon_modular} (rysunek \ref{fig:win_sysmon_inst}). Prawidłowy start \code{SysmonDrv} oraz rejestrację zdarzeń w dedykowanym kanale \code{Microsoft-Windows-Sysmon/Operational} potwierdzono w podglądzie zdarzeń (rysunek \ref{fig:win_sysmon_log}). Zestawienie najważniejszych monitorowanych kategorii zdarzeń przedstawiono w tabeli \ref{tab:sysmon_events}. Dodatkowo włączono rejestrowanie treści wykonywanych bloków skryptowych \code{PowerShell} oraz zwiększono maksymalny rozmiar buforów dzienników zdarzeń (\code{.evtx}), aby zapobiec nadpisaniu logów podczas intensywnej aktywności próbki.
+W kolejnym kroku skonfigurowano rozszerzoną rejestrację zdarzeń telemetrycznych. Standardowe dzienniki systemu Windows nie rejestrują szczegółowych operacji na procesach i pamięci, dlatego na stacji zainstalowano usługę Sysmon \cite{russinovich_sysmon} z konfiguracją opartą na profilu Sysmon-Modular \cite{sysmon_modular} (rysunek \ref{fig:win_sysmon_inst}). Prawidłowy start sterownika \code{SysmonDrv} oraz zapis zdarzeń w dedykowanym kanale \code{Microsoft-Windows-Sysmon/Operational} potwierdzono w podglądzie zdarzeń (rysunek \ref{fig:win_sysmon_log}). Zestawienie najważniejszych monitorowanych kategorii zdarzeń przedstawiono w tabeli \ref{tab:sysmon_events}.
+
+Za pomocą zasad lokalnych (\code{gpedit.msc}, rysunek \ref{fig:win_ps_gpedit}) włączono także rejestrowanie treści bloków skryptowych PowerShell (Event ID 4104) oraz rejestrowanie pełnego wiersza poleceń przy tworzeniu procesów (Event ID 4688). Następnie narzędziem \code{wevtutil} zwiększono maksymalny rozmiar buforów dzienników \code{.evtx} oraz aktywowano audyt podkategorii Process Creation (listing \ref{lst:win_evtx_audit}).
+
+\Figure[0.64]{win_ps_logging_gpedit.png}{Włączenie rejestrowania bloków skryptowych PowerShell w gpedit.msc}{fig:win_ps_gpedit}
+
+\begin{lstlisting}[caption={Zwiększenie rozmiarów buforów dzienników \texttt{.evtx} i włączenie audytu tworzenia procesów}, label={lst:win_evtx_audit}]
+wevtutil sl Microsoft-Windows-Sysmon/Operational /ms:268435456
+wevtutil sl Microsoft-Windows-PowerShell/Operational /ms:134217728
+wevtutil sl Security /ms:134217728
+wevtutil sl System /ms:67108864
+wevtutil sl Application /ms:67108864
+auditpol /set /subcategory:"Process Creation" /success:enable /failure:enable
+\end{lstlisting}
 
 \Figure[0.85]{win_sysmon_install.png}{Instalacja usługi Sysmon64 z plikiem konfiguracyjnym XML}{fig:win_sysmon_inst}
 
 \Figure[0.92]{win_sysmon_eventvwr.png}{Weryfikacja rejestracji zdarzeń Sysmon w kanale Operational (Podgląd zdarzeń)}{fig:win_sysmon_log}
 
-\begin{table}[htbp]
+\begin{table}[H]
 \centering
 \caption{Główne kategorie zdarzeń monitorowane przez usługę Sysmon}
 \label{tab:sysmon_events}
@@ -118,23 +146,35 @@ W kolejnym kroku skonfigurowano rozszerzoną rejestrację zdarzeń telemetryczny
 \end{tabularx}
 \end{table}
 
-W celu umożliwienia badania próbek wykorzystujących szyfrowaną komunikację SSL/TLS oraz emulacji usług sieciowych za pomocą \code{INetSim}, z węzła analitycznego (udostępniającego plik przez HTTP na porcie 8080) pobrano na stację ofiary certyfikat urzędu certyfikacji (\code{default_cert.pem}) i zapisano go lokalnie jako \code{default_ca.crt} (rysunek \ref{fig:win_cert_dl}). Następnie zweryfikowano parametry certyfikatu (wystawca \code{inetsim.org}, ważność 2026-2036, rysunek \ref{fig:win_cert_vw}) oraz zainstalowano go w magazynie zaufanych głównych urzędów certyfikacji (\code{Cert:\LocalMachine\Root}). Działanie to zapobiega przerywaniu sesji sieciowych przez mechanizmy weryfikacji certyfikatów systemu Windows podczas emulacji protokołów HTTPS, FTPS czy SMTPS przez węzeł \code{REMnux}.
+W celu umożliwienia badania próbek wykorzystujących szyfrowaną komunikację SSL/TLS oraz emulacji usług sieciowych za pomocą INetSim, z węzła analitycznego pobrano na stację ofiary certyfikat urzędu certyfikacji (\code{default_cert.pem}) i zapisano go lokalnie jako \code{default_ca.crt}. Następnie zweryfikowano parametry certyfikatu (wystawca \code{inetsim.org}, ważność 2026--2036, rysunek \ref{fig:win_cert_vw}) oraz zainstalowano go w magazynie zaufanych głównych urzędów certyfikacji (\code{Cert:\LocalMachine\Root}, rysunek \ref{fig:win_cert_imp}). Działanie to zapobiega przerywaniu sesji sieciowych przez mechanizmy weryfikacji certyfikatów systemu Windows podczas emulacji protokołów HTTPS, FTPS czy SMTPS przez węzeł REMnux.
 
-\Figure[0.85]{win_cert_download.png}{Pobranie certyfikatu symulatora INetSim za pomocą PowerShell}{fig:win_cert_dl}
-
-\Figure[0.52]{win_cert_view.png}{Weryfikacja parametrów certyfikatu inetsim.org}{fig:win_cert_vw}
+\begin{figure}
+    \centering
+    \begin{subfigure}[b]{0.38\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{images/win_cert_view.png}
+        \caption{Parametry certyfikatu inetsim.org}\label{fig:win_cert_vw}
+    \end{subfigure}
+    \par\vspace{0.7em}
+    \begin{subfigure}[b]{0.92\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{images/win_cert_import.png}
+        \caption{Import certyfikatu do magazynu LocalMachine\textbackslash Root}\label{fig:win_cert_imp}
+    \end{subfigure}
+    \caption{Weryfikacja i instalacja certyfikatu urzędu certyfikacji symulatora INetSim}\label{fig:win_cert_setup}
+\end{figure}
 
 \section{Węzeł REMnux i narzędzia analityczne}\label{sec:konfiguracja_remnux}
 
-Druga maszyna wirtualna z dystrybucją \code{REMnux} pełni jednocześnie funkcję lokalnego emulatora sieci oraz stacji roboczej do analizy zebranego materiału.
+Druga maszyna wirtualna z dystrybucją REMnux pełni jednocześnie funkcję lokalnego emulatora sieci oraz stacji roboczej do analizy zebranego materiału.
 
 Na węźle analitycznym interfejsowi sieciowemu \code{ens33} przypisano statyczny adres IP \code{192.168.100.1/24} (rysunek \ref{fig:remnux_ip}), stanowiący bramę domyślną oraz serwer DNS dla stacji ofiary.
 
 \Figure[0.90]{remnux_ip_ens33.png}{Weryfikacja konfiguracji interfejsu sieciowego ens33 na węźle REMnux}{fig:remnux_ip}
 
-Wiele próbek złośliwego oprogramowania przed uruchomieniem głównego ładunku weryfikuje dostępność połączenia sieciowego lub próbuje nawiązać sesję z serwerem C2. Na węźle skonfigurowano usługę \code{INetSim}, która nasłuchuje na adresie bramy i odpowiada na ruch przychodzący ze stacji ofiary. W pliku \code{/etc/inetsim/inetsim.conf}:
+Wiele próbek złośliwego oprogramowania przed uruchomieniem głównego ładunku weryfikuje dostępność połączenia sieciowego lub próbuje nawiązać sesję z serwerem C2. Na węźle skonfigurowano usługę INetSim, która nasłuchuje na adresie bramy i odpowiada na ruch przychodzący ze stacji ofiary. W pliku \code{/etc/inetsim/inetsim.conf}:
 \begin{itemize}
-    \item powiązano nasłuch wszystkich symulowanych usług z adresem laboratoryjnym (\code{service_bind_address 192.168.100.1}, rysunek \ref{fig:inetsim_conf_bind}),
+    \item ustawiono nasłuch wszystkich symulowanych usług na adresie laboratoryjnym (\code{service_bind_address 192.168.100.1}, rysunek \ref{fig:inetsim_conf_bind}),
     \item zdefiniowano fałszywy zwrotny adres w zapytaniach DNS (\code{dns_default_ip 192.168.100.1}, rysunek \ref{fig:inetsim_conf_dns}), co wymusza przekierowanie całego ruchu domenowego generowanego przez próbkę na lokalny węzeł badawczy (\textit{DNS Sinkholing}),
     \item aktywowano przez \code{start_service} wymagane moduły aplikacyjne (rysunek \ref{fig:inetsim_conf_services}).
 \end{itemize}
@@ -161,13 +201,13 @@ Wiele próbek złośliwego oprogramowania przed uruchomieniem głównego ładunk
     \caption{Konfiguracja parametrów emulacji sieci w pliku \code{/etc/inetsim/inetsim.conf}}\label{fig:inetsim_conf}
 \end{figure}
 
-W celu zapewnienia bezkonfliktowego uruchomienia serwera DNS na porcie 53 UDP/TCP, na węźle \code{REMnux} wyłączono lokalną usługę \code{systemd-resolved} oraz zaporę sieciową \code{ufw}. Działanie symulatora z aktywną obsługą DNS, protokołów webowych oraz pocztowych przedstawiono na rysunku \ref{fig:inetsim_running}.
+Aby zwolnić port 53 UDP/TCP dla serwera DNS, na węźle REMnux wyłączono lokalną usługę \code{systemd-resolved} oraz zweryfikowano brak reguł blokujących w filtrze \code{iptables} (domyślna polityka \code{ACCEPT}). Działanie symulatora z aktywną obsługą DNS, protokołów webowych oraz pocztowych przedstawiono na rysunku \ref{fig:inetsim_running}.
 
 \Figure[0.75]{inetsim_running_services.png}{Uruchomiony symulator INetSim z aktywnymi usługami sieciowymi}{fig:inetsim_running}
 
-Cały ruch przechodzący przez interfejs sieciowy węzła \code{REMnux} jest równolegle zapisywany do plików \code{.pcap} za pomocą narzędzia \code{tshark}. Zebrane zrzuty pamięci, dzienniki zdarzeń oraz pakiety sieciowe są następnie przetwarzane przy użyciu zestawu narzędzi podzielonego według zadań analitycznych (tabela \ref{tab:stos_narzedziowy}).
+Cały ruch przechodzący przez interfejs sieciowy węzła REMnux jest równolegle zapisywany do plików \code{.pcap} za pomocą narzędzia \code{tshark}. Zebrane zrzuty pamięci, dzienniki zdarzeń oraz pakiety sieciowe są następnie przetwarzane przy użyciu zestawu narzędzi podzielonego według zadań analitycznych (tabela \ref{tab:stos_narzedziowy}).
 
-\begin{table}[htbp]
+\begin{table}[H]
 \centering
 \caption{Zestaw narzędzi wykorzystywanych w analizie i inżynierii detekcji}
 \label{tab:stos_narzedziowy}
@@ -178,7 +218,7 @@ Cały ruch przechodzący przez interfejs sieciowy węzła \code{REMnux} jest ró
 \midrule
 Analiza statyczna & PEstudio, FLOSS & Wstępna ocena struktury plików wykonywalnych PE, sekcji, tablicy importów oraz wyodrębnienie ciągów znaków. \\
 \addlinespace
-Analiza pamięci RAM & Volatility \cite{volatility} & Przegląd listy procesów, wykrywanie podejrzanych obszarów pamięci wykonywalnej, identyfikacja wstrzyknięć kodu oraz zrzucanie ładunków z RAM. \\
+Analiza pamięci RAM & Volatility 3 \cite{volatility} & Przegląd listy procesów, wykrywanie podejrzanych obszarów pamięci wykonywalnej, identyfikacja wstrzyknięć kodu oraz zrzucanie ładunków z RAM. \\
 \addlinespace
 Analiza logów zdarzeń & Hayabusa \cite{hayabusa_docs} & Szybkie przeszukiwanie plików \code{.evtx} za pomocą reguł detekcyjnych oraz generowanie chronologicznej osi czasu zdarzeń. \\
 \addlinespace
@@ -191,7 +231,7 @@ Inżynieria detekcji & Sigma \cite{sigma_hq} & Tworzenie i testowanie reguł wyk
 
 \section{Przebieg badania i walidacja reguł}\label{sec:przebieg_badania}
 
-Dla zachowania powtarzalności oraz spójności zebranych danych każda próbka jest badana według tej samej procedury przedstawionej w tabeli \ref{tab:cykl_badawczy}. Kolejność zabezpieczania artefaktów została ustalona zgodnie z zasadą kolejności ulotności (\textit{Order of Volatility}, RFC 3227 \cite{rfc3227}) - w pierwszej kolejności zamrażany jest stan maszyny wirtualnej i pobierany jest obraz pamięci RAM (\code{.vmem}), a dopiero w kolejnym kroku eksportowane są pliki dzienników z dysku (\code{.evtx}). Dzięki temu czynności związane z eksportem logów nie nadpisują zawartości pamięci operacyjnej.
+Dla zachowania powtarzalności oraz spójności zebranych danych każda próbka jest badana według tej samej procedury przedstawionej w tabeli \ref{tab:cykl_badawczy}. Kolejność zabezpieczania artefaktów została ustalona zgodnie z zasadą kolejności ulotności (\textit{Order of Volatility}, RFC 3227 \cite{rfc3227}) - w pierwszej kolejności zamrażany jest stan maszyny wirtualnej i pobierany jest obraz pamięci RAM (\code{.vmem} wraz z plikiem metadanych \code{.vmsn} lub \code{.vmss}), a dopiero w kolejnym kroku eksportowane są pliki dzienników z dysku (\code{.evtx}). Dzięki temu czynności związane z eksportem logów nie nadpisują zawartości pamięci operacyjnej.
 
 \begin{table}[H]
 \centering
@@ -204,25 +244,25 @@ Dla zachowania powtarzalności oraz spójności zebranych danych każda próbka 
 \midrule
 1 & Przywrócenie stanu bazowego & Odtworzenie czystej migawki na stacji Windows oraz węźle REMnux. \\
 \addlinespace
-2 & Uruchomienie nasłuchu & Włączenie symulacji usług w \code{INetSim} oraz rozpoczęcie zapisu ruchu sieciowego w \code{tshark}. \\
+2 & Uruchomienie nasłuchu & Włączenie symulacji usług w INetSim oraz rozpoczęcie zapisu ruchu sieciowego w \code{tshark}. \\
 \addlinespace
 3 & Uruchomienie próbki & Przeniesienie badanej próbki na stację ofiary, jej uruchomienie oraz odczekanie na wykonanie operacji. \\
 \addlinespace
-4 & Zrzut pamięci RAM & Wstrzymanie maszyny wirtualnej lub utworzenie migawki z poziomu hiperwizora i zabezpieczenie pliku \code{.vmem} przed wykonaniem jakichkolwiek poleceń w systemie gościa. \\
+4 & Zrzut pamięci RAM & Wstrzymanie maszyny wirtualnej lub utworzenie migawki z poziomu hiperwizora i zabezpieczenie pary plików \code{.vmem} oraz \code{.vmsn} (lub \code{.vmss}) przed wykonaniem jakichkolwiek poleceń w systemie gościa. \\
 \addlinespace
 5 & Pobranie logów i ruchu & Zatrzymanie zapisu pliku \code{.pcap} na węźle REMnux oraz wyeksportowanie dzienników \code{.evtx} ze stacji Windows. \\
 \addlinespace
-6 & Obliczenie sum kontrolnych & Wyznaczenie skrótów dla zebranych plików dowodowych (\code{.vmem}, \code{.evtx}, \code{.pcap}) i przekazanie ich do analizy. \\
+6 & Obliczenie sum kontrolnych & Wyznaczenie skrótów dla zebranych plików dowodowych (\code{.vmem}, \code{.vmsn}, \code{.evtx}, \code{.pcap}) i przekazanie ich do analizy. \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-Po zakończeniu konfiguracji obu maszyn w środowisku \code{VMware Workstation Pro} utworzono migawki bazowe (\textit{Snapshots}, rysunek \ref{fig:snapshots}):
+Przed utworzeniem migawek bazowych na obu maszynach ustawiono strefę czasową UTC i zsynchronizowano zegary systemowe, co eliminuje przesunięcia osi czasu podczas korelacji zdarzeń. Po zakończeniu konfiguracji obu maszyn w VMware Workstation Pro utworzono migawki bazowe (\textit{Snapshots}, rysunek \ref{fig:snapshots}):
 \begin{itemize}
-    \item \textbf{Stacja ofiary (Windows 10):} migawka \code{Clean_Baseline_Preinfection} (rysunek \ref{fig:snap_win}), utrwalająca czysty stan systemu z aktywną telemetrią \code{Sysmon}, zainstalowanym certyfikatem \code{default_ca.crt} oraz wyłączonymi mechanizmami ochronnymi,
-    \item \textbf{Węzeł analityczny (REMnux):} migawka \code{Clean_Gateway} (rysunek \ref{fig:snap_remnux}), utrwalająca skonfigurowany symulator \code{INetSim} gotowy do emulacji usług i przekierowywania ruchu sieciowego.
+    \item \textbf{Stacja ofiary (Windows 10):} migawka \code{Clean_Baseline_Preinfection} (rysunek \ref{fig:snap_win}), utrwalająca czysty stan systemu z aktywną telemetrią Sysmon, zainstalowanym certyfikatem \code{default_ca.crt} oraz wyłączonymi mechanizmami ochronnymi,
+    \item \textbf{Węzeł analityczny (REMnux):} migawka \code{Clean_Gateway} (rysunek \ref{fig:snap_remnux}), utrwalająca skonfigurowany symulator INetSim gotowy do emulacji usług i przekierowywania ruchu sieciowego.
 \end{itemize}
-Pozwalają one przywrócić obie maszyny do czystego stanu przed uruchomieniem kolejnej próbki, zapewniając powtarzalność testów.
+Obie migawki pozwalają przywrócić maszyny do czystego stanu przed uruchomieniem kolejnej próbki, zapewniając powtarzalność testów.
 
 \begin{figure}
     \centering
@@ -240,9 +280,11 @@ Pozwalają one przywrócić obie maszyny do czystego stanu przed uruchomieniem k
     \caption{Utworzenie migawek bazowych w VMware Workstation Pro}\label{fig:snapshots}
 \end{figure}
 
-Po zebraniu materiału dowodowego wyniki z poszczególnych źródeł są ze sobą łączone. Punktem wspólnym pomiędzy zrzutem pamięci RAM, logami \code{Sysmon} oraz ruchem sieciowym \code{.pcap} są identyfikatory procesów (\code{PID} oraz \code{ProcessGuid}), numery portów i adresy sieciowe oraz znaczniki czasu w strefie UTC. Pozwala to powiązać konkretny proces widoczny w logach systemowych ze wstrzykniętym do jego pamięci kodem oraz ruchem sieciowym, który ten proces wygenerował.
+Po zebraniu materiału dowodowego wyniki z poszczególnych źródeł są ze sobą łączone (rysunek \ref{fig:korelacja_artefaktow}). Punktem wspólnym pomiędzy zrzutem pamięci RAM, logami Sysmon oraz ruchem sieciowym \code{.pcap} są identyfikatory procesów (PID oraz \code{ProcessGuid}), numery portów i adresy sieciowe oraz znaczniki czasu w strefie UTC. Pozwala to powiązać konkretny proces widoczny w logach systemowych ze wstrzykniętym do jego pamięci kodem oraz ruchem sieciowym, który ten proces wygenerował.
 
-Na podstawie zidentyfikowanych artefaktów tworzone są reguły detekcyjne \code{YARA} oraz \code{Sigma}. Każda reguła podlega dwuetapowej weryfikacji:
+\TikzFigure[0.95]{correlation.tex}{Schemat korelacji źródeł dowodowych oraz dwuetapowej walidacji reguł detekcyjnych}{fig:korelacja_artefaktow}
+
+Na podstawie zidentyfikowanych artefaktów tworzone są reguły detekcyjne YARA oraz Sigma. Każda reguła podlega dwuetapowej weryfikacji:
 \begin{itemize}
     \item \textbf{Test wykrywalności (\textit{True Positive}):} sprawdzenie, czy reguła poprawnie wykrywa zagrożenie na zebranym materiale poinfekcyjnym (zrzucie pamięci lub logach \code{.evtx} z zainfekowanej stacji).
     \item \textbf{Test fałszywych alarmów (\textit{False Positive}):} przeskanowanie tą samą regułą zrzutu pamięci oraz dzienników zdarzeń pochodzących z czystego, niezainfekowanego systemu bazowego w celu potwierdzenia, że reguła nie generuje błędnych trafień na standardowych procesach systemowych.

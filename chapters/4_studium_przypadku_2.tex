@@ -2,6 +2,24 @@
 
 \section{Charakterystyka badanej próbki}\label{sec:cs2_charakterystyka}
 
+\subsection{Charakterystyka zagrożenia (XWorm)}
+Do drugiego studium przypadku wybrano próbkę złośliwego oprogramowania z rodziny XWorm. Jest to trojan zdalnego dostępu (RAT) rozwijany od 2022 roku i dystrybuowany w modelu \textit{Malware-as-a-Service} (MaaS), zaimplementowany na platformie Microsoft .NET.
+
+Zagrożenie charakteryzuje się architekturą modułową, w której bazowy klient udostępnia operatorowi zdalną kontrolę nad stacją końcową oraz obsługę dodatkowych wtyczek. Do głównych funkcji tej rodziny należą:
+\begin{itemize}
+    \item zdalne wykonywanie poleceń powłoki systemowej, podgląd pulpitu oraz manipulacja plikami i uruchomionymi procesami,
+    \item rejestrowanie naciśnięć klawiszy (\textit{keylogger}) oraz monitorowanie i podmiana zawartości schowka systemowego,
+    \item pozyskiwanie danych uwierzytelniających z przeglądarek internetowych i lokalnych aplikacji oraz pobieranie dodatkowych ładunków binarnych.
+\end{itemize}
+
+\subsection{Metodyka wykonania i komunikacji C2}
+Warianty z rodziny XWorm zazwyczaj wykorzystują wieloetapowy schemat uruchamiania, który utrudnia analizę statyczną pliku na dysku i utrwala obecność ładunku w systemie:
+\begin{enumerate}
+    \item \textbf{Zaciemnianie i wykonanie w pamięci RAM:} plik wykonywalny dystrybuowany w kampaniach często korzysta z zewnętrznych programów pakujących (\textit{crypter}), które odszyfrowują właściwy ładunek .NET dopiero w pamięci operacyjnej i ładują go dynamicznie lub wstrzykują w proces systemowy platformy .NET (np. \code{RegAsm.exe}, \code{vbc.exe} lub \code{InstallUtil.exe}).
+    \item \textbf{Kontrola instancji i trwałość (\textit{Persistence}):} po uruchomieniu ładunek tworzy nazwany mutex zapobiegający wielokrotnemu wykonaniu, a następnie utrwala się w systemie przez rejestrację zadania w Harmonogramie Zadań (\code{schtasks.exe}), modyfikację klucza rejestru \code{HKCU\Software\Microsoft\Windows\CurrentVersion\Run} lub skopiowanie pliku wykonywalnego do katalogu \code{Startup}.
+    \item \textbf{Komunikacja z serwerem C2:} po inicjalizacji klient nawiązuje połączenie z serwerem dowodzenia (C2) za pomocą gniazd TCP na niestandardowych portach, przesyłając zaszyfrowane komunikaty o stanie stacji ofiary i oczekując na polecenia operatora.
+\end{enumerate}
+
 \section{Analiza statyczna i uruchomienie}\label{sec:cs2_triage}
 
 \section{Analiza pamięci RAM}\label{sec:cs2_analiza_ram}
