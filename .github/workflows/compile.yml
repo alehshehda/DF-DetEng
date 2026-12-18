@@ -2,13 +2,11 @@ name: Build and Release PDF
 
 on:
   push:
-    branches:
-      - main
-      - master
+    branches: [main, master]
+    paths: ['**.tex', '**.bib', '**.bst', '**.cls', '**.sty', 'images/**', 'logos/**']
   pull_request:
-    branches:
-      - main
-      - master
+    branches: [main, master]
+    paths: ['**.tex', '**.bib', '**.bst', '**.cls', '**.sty', 'images/**', 'logos/**']
   workflow_dispatch:
 
 concurrency:
@@ -19,94 +17,17 @@ permissions:
   contents: read
 
 jobs:
-  build_latex:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
+  latex:
+    permissions:
+      contents: write
+    uses: alehshehda/latex-workflows/.github/workflows/latex-release.yml@v1
 
-      - name: Compile LaTeX document
-        uses: xu-cheng/latex-action@v3
-        with:
-          root_file: main.tex
-          args: -pdf -bibtex -interaction=nonstopmode -halt-on-error
-
-      - name: Rename and verify PDF
-        run: |
-          mv main.pdf DF-DetEng.pdf
-          test -s DF-DetEng.pdf
-
-      - name: Prepare GitHub Pages site
-        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
-        run: |
-          mkdir -p _site
-          cp DF-DetEng.pdf _site/
-          cat << 'EOF' > _site/index.html
-          <!DOCTYPE html>
-          <html lang="pl">
-          <head>
-            <meta charset="utf-8">
-            <meta http-equiv="refresh" content="0; url=DF-DetEng.pdf">
-            <title>DF-DetEng - PDF</title>
-          </head>
-          <body>
-            <p>Redirecting to <a href="DF-DetEng.pdf">DF-DetEng.pdf</a>...</p>
-          </body>
-          </html>
-          EOF
-
-      - name: Upload Pages artifact
-        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: _site
-
-      - name: Upload PDF artifact
-        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
-        uses: actions/upload-artifact@v4
-        with:
-          name: compiled-pdf
-          path: DF-DetEng.pdf
-          retention-days: 7
-
-  deploy_pages:
-    needs: build_latex
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
-    runs-on: ubuntu-latest
+  pages:
+    needs: latex
+    if: needs.latex.outputs.should_publish == 'true'
     permissions:
       pages: write
       id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
-
-  release:
-    needs: build_latex
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Download PDF artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: compiled-pdf
-
-      - name: Create or update latest release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-        run: |
-          if gh release view latest --repo "$REPO" >/dev/null 2>&1; then
-            gh api -X PATCH "repos/$REPO/git/refs/tags/latest" -f sha="$GITHUB_SHA" -F force=true >/dev/null
-            while IFS= read -r asset; do
-              [ -n "$asset" ] && gh release delete-asset latest "$asset" --yes --repo "$REPO"
-            done < <(gh release view latest --repo "$REPO" --json assets --jq '.assets[].name | select(endswith(".pdf") and . != "DF-DetEng.pdf")')
-            gh release upload latest DF-DetEng.pdf --clobber --repo "$REPO"
-          else
-            gh release create latest DF-DetEng.pdf --target "$GITHUB_SHA" --title "Latest Compiled PDF" --notes "Automated LaTeX build." --repo "$REPO"
-          fi
+    uses: alehshehda/latex-workflows/.github/workflows/deploy-pages.yml@v1
+    with:
+      pdf_name: ${{ needs.latex.outputs.pdf_name }}

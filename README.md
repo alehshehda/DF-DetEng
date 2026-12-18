@@ -5,12 +5,11 @@
 
 Project documentation for the **Digital Forensics** course (*Informatyka śledcza*) at Wrocław University of Science and Technology, Faculty of Information and Communication Technology (Cybersecurity).
 
-## Authors
+## Overview
 
-- Aleh Shehda (272277)
-- Aliaksei Lapachuk (276711)
-
-**Supervisor:** dr inż. Robert Czechowski
+- **Methodology & Lab Setup:** Controlled post-infection acquisition and correlation of volatile memory dumps and Windows system logs.
+- **Artifact Investigation:** Process tree reconstruction, network/persistence indicators, and event log correlation across two malware case studies.
+- **Detection Engineering:** Translating observed forensic artifacts and execution behaviors into actionable detection logic.
 
 ## Repository Structure
 
@@ -18,7 +17,7 @@ Project documentation for the **Digital Forensics** course (*Informatyka śledcz
 main.tex                              main LaTeX document file
 .github/
   workflows/
-    compile.yml                       automated PDF build and release workflow
+    compile.yml                       automated PDF build, Pages, and release workflow
 config/
   metadata.tex                        document metadata and optional section toggles
   theme-pwr.tex                       WUST visual theme and colors
@@ -38,6 +37,13 @@ images/                               figures and diagrams
 logos/                                university logos
 ```
 
+## Authors
+
+- Aleh Shehda
+- Aliaksei Lapachuk
+
+**Supervisor:** dr inż. Robert Czechowski
+
 ## Build
 
-The document is automatically compiled to `DF-DetEng.pdf` and published to GitHub Releases and GitHub Pages via the GitHub Actions CI/CD workflow (`.github/workflows/compile.yml`) on every push to `main`.
+The PDF is compiled automatically to `DF-DetEng.pdf` via [`.github/workflows/compile.yml`](.github/workflows/compile.yml) (using [`alehshehda/latex-workflows`](https://github.com/alehshehda/latex-workflows)) when LaTeX sources change, updating the `latest` release and GitHub Pages.
